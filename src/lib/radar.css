@@ -1,0 +1,16 @@
+.radar{min-height:100vh;background:#f6f8f4;color:#193b34;font-family:"DM Sans",system-ui,sans-serif;line-height:1.55}
+.rad-bar{background:#163f35;color:white;border-bottom:4px solid #acd89a}
+.rad-bar>div,.rad-main{max-width:1020px;margin:auto;padding:16px 26px}
+.rad-bar>div,.radar h2,.radar summary,.rad-actions,.rad-link{display:flex;align-items:center;gap:9px}
+.rad-bar b{font-size:20px}.rad-bar span{margin-left:auto;color:#d2e4d9;font-size:14px}
+.rad-main{padding-top:32px;padding-bottom:64px}.radar h1{font-size:clamp(36px,6vw,60px);font-weight:700;letter-spacing:-.065em;line-height:1.12}.rad-intro{color:#536860;margin:8px 0 24px}
+.rad-panel{border:1px solid #cbdbcf;background:#fff;border-radius:15px;padding:22px;margin:14px 0}
+.radar h2{font-size:21px;font-weight:680;letter-spacing:-.035em}.radar h3{font-size:23px;font-weight:650;letter-spacing:-.035em;margin-top:3px}.radar h2 span{font-size:15px;color:#50695e}
+.rad-fields,.rad-cardfoot,.rad-heading{display:flex;align-items:end;gap:14px;flex-wrap:wrap}.rad-fields{margin:12px 0}.rad-fields label:first-child{flex:1;min-width:180px}
+.radar label{display:grid;gap:4px;font-size:14px;font-weight:600}.radar input,.radar select,.radar textarea{border:1px solid #8fa89b;border-radius:7px;background:#fff;padding:9px 11px;color:#16392b;font:inherit;max-width:100%}
+.rad-link,.radar button{cursor:pointer;border:1px solid #b9cec2;border-radius:8px;padding:8px 12px;background:#f6f9f5;color:#145f48;font-weight:640;font-size:14px}
+.radar .strong{background:#166649;color:#fff;border-color:#166649}.rad-link:hover,.radar button:hover{filter:brightness(.94)}.radar button:disabled{opacity:.6;cursor:default}
+.radar :focus-visible{outline:3px solid #cb8026;outline-offset:3px}.rad-actions{flex-wrap:wrap}.rad-note,.rad-meta,.radar footer{font-size:13px;color:#4d6659}
+.rad-note{margin:10px 0}.rad-meta{font-weight:650}.rad-heading{justify-content:space-between;align-items:center;margin-top:22px}.rad-evidence{border-left:3px solid #92bf99;padding-left:14px;margin:14px 0;white-space:pre-line;overflow-wrap:anywhere}
+.rad-cardfoot{justify-content:space-between;align-items:center}.radar summary{cursor:pointer;font-weight:650}.radar form{display:grid;gap:12px;margin-top:16px}.radar .rad-check{display:flex;align-items:start;gap:8px}.rad-check input{margin-top:5px}.radar form button{justify-self:start}.radar footer{margin-top:18px}
+@media(max-width:580px){.rad-main,.rad-bar>div{padding-left:15px;padding-right:15px}.rad-panel{padding:15px}.rad-heading{align-items:end}.rad-fields label:first-child{flex-basis:100%}.rad-actions{gap:6px}.radar h3{font-size:21px}}
