@@ -4,13 +4,19 @@ export type Bulletin = {checked:string; rows:Mention[]; coverage:Coverage[]};
 const day = 86400000;
 export const normalize = (v:string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 function plain(input:string) {
-  return input.replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim();
+  return input.replace(/<[^>]+>/g," ").replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n:string)=>{
+    const code=n[0]?.toLowerCase()==="x"?parseInt(n.slice(1),16):Number(n);
+    return code>0&&code<=0x10ffff?String.fromCodePoint(code):" ";
+  }).replace(/&quot;/g,'"').replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim();
 }
 export function classify(value:string) {
   const t=normalize(value);
   if(!/\b(sites?|websites?|landing pages?|lojas? virtua(?:l|is)|e-?commerce)\b/.test(t)) return null;
-  return /\b(precis[oa]|busc[oa]|procur[oa]|indica|indicam|contratar|orcamento|quem (faz|cria))\b/.test(t) &&
-    !/(se (voce )?precisa|precisa de um site\?|crio sites|criamos sites|faco sites|ofereco|meus servicos|tutorial)/.test(t);
+  if(/\b(testadores|tutorial|meus servicos|crio sites|criamos sites|faco sites|se voce precisa|voce precisa de um site)\b/.test(t))return false;
+  const product="(?:sites?|websites?|landing pages?|lojas? virtua(?:l|is)|e-?commerce)";
+  const request="(?:preciso|precisamos|quero|queremos|busco|buscamos|procuro|procuramos|alguem (?:me )?(?:indica|recomenda)|quem (?:faz|cria)|orcamento (?:para|de)|quanto custa)";
+  const service="(?:(?:de|um|uma|novo|nova|meu|minha|o|a|para|fazer|criar|desenvolver|reformular|refazer|contratar|alguem|profissional|empresa|que|faca|crie|crie-me|construa|montar|construir|criacao|desenvolvimento|do|da|pelo|por|favor|sabe|quem|faz|cria|atualizar)\\s+){0,10}";
+  return new RegExp("\\b"+request+"\\s+"+service+product+"\\b").test(t);
 }
 function item(source:string,author:string,text:string,network:string,published:string,profile:string): Mention | null {
   if(typeof text!=="string" || !author || !source.startsWith("https://")) return null;

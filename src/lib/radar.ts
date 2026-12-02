@@ -14,6 +14,16 @@ export const initialLead: Lead = {
   contactLabel: "Perfil do anunciante",
   note: "Fonte consultada em 01/12/2026. Confirme no anúncio se o projeto continua aberto.",
 };
+export const publishedRequests: Lead[] = [
+  {name:"Lucas G.",network:"Workana",service:"Site institucional para clínica odontológica",state:"A verificar",date:"2026-12-01",
+   evidence:"O comprador pediu um site responsivo para apresentar a equipe, os serviços, a localização e o contato da clínica.",
+   source:"https://www.workana.com/pt/job/desenvolvimento-de-site-institucional-simples-para-clinica-odontologica",
+   note:"Pedido publicado em 01/12. Consulte a disponibilidade e envie sua proposta pelo projeto."},
+  {name:"Dra. Joyce",network:"99Freelas",service:"Página para agendamento de consultas",state:"A verificar",date:"2026-11-29",
+   evidence:"A médica quer apresentar o atendimento e facilitar o agendamento pelo celular. Pediu valor total, prazo, exemplos e custos de hospedagem discriminados.",
+   source:"https://www.99freelas.com.br/project/criacao-de-landing-page-para-apresentacao-profissional-e-agendamento-801822?fs=t",
+   note:"A compradora indicou o chat do 99Freelas para conversar sobre o projeto."}
+];
 export function safeLink(value: unknown) {
   if (typeof value !== "string") return "";
   try {
@@ -30,13 +40,14 @@ export function sourceKey(source: string) {
   return url.href.replace(/\/$/, "");
 }
 export function readLeads(raw: string | null): Lead[] {
-  if (raw === null) return [initialLead];
+  if (raw === null) return [...publishedRequests,initialLead];
   const records: unknown = JSON.parse(raw);
   if (!Array.isArray(records)) throw Error("Formato inválido");
-  return records.filter((r): r is Lead => r && !!safeLink(r.source) &&
+  const saved=records.filter((r): r is Lead => r && !!safeLink(r.source) &&
     ["name","network","evidence"].every(k => typeof r[k] === "string") &&
     ["contact","contactLabel","date","note","service"].every(k => r[k] === undefined || typeof r[k] === "string") &&
     stages.includes(r.state));
+  return mergeLeads(saved,publishedRequests);
 }
 export function mergeLeads(previous: Lead[], incoming: Lead[]) {
   const known = new Set(previous.map(r => sourceKey(r.source)));

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, Radar, Search, Bookmark, Plus } from "lucide-react";
-import { brazilDate, initialLead, mergeLeads, readLeads, safeLink, searches, searchBluesky, stages, storageKey, type Lead, type Stage } from "../lib/radar";
+import { brazilDate, initialLead, publishedRequests, mergeLeads, readLeads, safeLink, searches, searchBluesky, stages, storageKey, type Lead, type Stage } from "../lib/radar";
 import { Advertisers } from "../components/Advertisers";
 import { Mentions } from "../components/Mentions";
 import "../lib/radar.css";
@@ -16,7 +16,7 @@ function External({href, label, primary = false}: {href: string; label: string; 
 }
 function Dashboard() {
   const [tab, setTab] = useState("Menções");
-  const [leads, setLeads] = useState<Lead[]>([initialLead]);
+  const [leads, setLeads] = useState<Lead[]>([...publishedRequests,initialLead]);
   const current = useRef(leads);
   const [now, setNow] = useState(0);
   const [storage, setStorage] = useState("Registros salvos neste navegador.");
@@ -86,6 +86,7 @@ function Dashboard() {
   return <div className="radar"><header className="rad-bar"><div><Radar aria-hidden size={24}/><b>Z Sites</b><span>Prospecção</span></div></header>
     <main className="rad-main"><h1>Radar de prospecção</h1><p className="rad-intro">Acompanhe conversas sobre sites e encontre empresas que anunciam no Brasil.</p>
     <nav className="panel-nav" aria-label="Áreas do radar">{["Menções","Anunciantes","Pedidos salvos"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+    {tab==="Menções"&&<div className="rad-panel"><h2>Quem já pediu um site?</h2><p>Confira os pedidos publicados por uma clínica odontológica e uma médica que precisa de uma página de agendamento.</p><button onClick={()=>setTab("Pedidos salvos")}>Ver pedidos com projeto publicado</button></div>}
     {tab==="Menções"&&<Mentions saved={new Set(leads.map(r=>r.source))} onSave={r=>update(rows=>mergeLeads(rows,[r]))}/>}
     {tab==="Anunciantes"&&<Advertisers/>}
     {tab==="Pedidos salvos"&&<>
