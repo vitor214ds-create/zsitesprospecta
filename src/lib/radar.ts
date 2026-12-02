@@ -51,7 +51,7 @@ export function mergeLeads(previous: Lead[], incoming: Lead[]) {
 export function brazilDate(d: Date) {
   return new Intl.DateTimeFormat("sv-SE", {timeZone: "America/Sao_Paulo"}).format(d);
 }
-export function searches(phrase: string, days: number, now: number) {
+export function searches(phrase: string, days: number, now: number): [string,string][] {
   const q = encodeURIComponent;
   const term = '"' + phrase.replaceAll('"', '').trim() + '"';
   const since = brazilDate(new Date(now - days * 86400000));
@@ -61,7 +61,7 @@ export function searches(phrase: string, days: number, now: number) {
   return [
     ["LinkedIn", "https://www.linkedin.com/search/results/content/?keywords=" + q(phrase) + "&datePosted=" + q(JSON.stringify([linkedinPeriod]))],
     ["X / Twitter", "https://x.com/search?f=live&q=" + q(term + " lang:pt since:" + since)],
-    ["Instagram", google("instagram.com")], ["Threads", google("threads.com")],
+    ["Facebook", google("facebook.com")], ["Instagram", google("instagram.com")], ["Threads", google("threads.com")],
     ["YouTube", google("youtube.com/watch")],
     ["Bluesky", "https://bsky.app/search?q=" + q(term + " lang:pt since:" + since)],
   ];

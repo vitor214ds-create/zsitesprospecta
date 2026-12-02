@@ -14,3 +14,14 @@
 .rad-note{margin:10px 0}.rad-meta{font-weight:650}.rad-heading{justify-content:space-between;align-items:center;margin-top:22px}.rad-evidence{border-left:3px solid #92bf99;padding-left:14px;margin:14px 0;white-space:pre-line;overflow-wrap:anywhere}
 .rad-cardfoot{justify-content:space-between;align-items:center}.radar summary{cursor:pointer;font-weight:650}.radar form{display:grid;gap:12px;margin-top:16px}.radar .rad-check{display:flex;align-items:start;gap:8px}.rad-check input{margin-top:5px}.radar form button{justify-self:start}.radar footer{margin-top:18px}
 @media(max-width:580px){.rad-main,.rad-bar>div{padding-left:15px;padding-right:15px}.rad-panel{padding:15px}.rad-heading{align-items:end}.rad-fields label:first-child{flex-basis:100%}.rad-actions{gap:6px}.radar h3{font-size:21px}}
+.radar{background:linear-gradient(160deg,#edf4eb 0,#f7f8f4 340px,#f8f9f6 100%);--rule:#d1ded1}
+.rad-bar>div,.rad-main{max-width:1150px}.rad-main{padding-top:36px}.radar h1{font-family:"DM Sans",system-ui,sans-serif;line-height:1.04}
+.panel-nav{display:flex;flex-wrap:wrap;gap:6px;padding:5px;width:fit-content;max-width:100%;border:1px solid var(--rule);border-radius:12px;background:#fff;margin:22px 0}
+.panel-nav button{background:transparent;border:0;border-radius:8px;color:#486051;padding:10px 18px}.panel-nav button[aria-pressed=true]{background:#164f3a;color:white}
+.ad-grid,.library-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ad-grid .rad-panel{margin:0}
+.campaign{display:flex;flex-direction:column;gap:7px}.campaign .rad-actions{margin-top:auto}.campaign h3,.mention-author{overflow-wrap:anywhere}
+.campaign small,.feed-toolbar li{font-size:13px;color:#506557}.campaign dl{display:grid;grid-template-columns:100px minmax(0,1fr);gap:4px 8px;padding:12px 0;margin:3px 0;border-top:1px solid var(--rule)}
+.campaign dt{color:#52695a;font-size:13px}.campaign dd{font-size:14px;overflow-wrap:anywhere}.campaign dd a{color:#11644c;text-decoration:underline}
+.radar .quick,.radar .checks{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.radar .checks label{display:flex;align-items:center;gap:7px;font-weight:500}.radar .checks input,.radar .rad-check input{width:16px;height:16px;accent-color:#186549}.radar .quick button{font-size:13px;padding:4px 10px}
+.library-grid{margin-top:16px}.library-grid .rad-link{width:fit-content}.feed-toolbar .rad-heading{margin:0}.feed-toolbar button{display:inline-flex;align-items:center;gap:5px}.feed-toolbar ul{display:grid;gap:6px;margin:8px 0}.feed-toolbar summary{margin-top:10px}
+@media(max-width:680px){.ad-grid,.library-grid{grid-template-columns:1fr}.rad-main{padding-top:24px}.panel-nav{width:100%;gap:2px}.panel-nav button{flex:1;padding:9px 5px}.rad-fields label{min-width:0}.rad-actions .rad-link{max-width:100%}.radar label input:not([type=checkbox]){min-width:0;width:100%}.radar form{max-width:100%}}

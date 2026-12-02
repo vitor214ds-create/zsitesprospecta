@@ -1,0 +1,50 @@
+name: Atualizar menções públicas
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13,43 * * * *'
+  push:
+    branches: [main]
+    paths: ['src/lib/mentions.ts', 'scripts/collect.ts', '.github/workflows/radar-publico.yml']
+permissions:
+  contents: write
+concurrency:
+  group: radar-publico
+  cancel-in-progress: false
+jobs:
+  consultar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Recuperar a última lista
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view radar-publico >/dev/null 2>&1; then
+            gh release download radar-publico -p mentions.json -O previous.json
+          fi
+      - name: Consultar fontes públicas
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          YOUTUBE_VIDEO_IDS: ${{ vars.YOUTUBE_VIDEO_IDS }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+          FACEBOOK_PUBLIC_POST_IDS: ${{ vars.FACEBOOK_PUBLIC_POST_IDS }}
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_PUBLIC_MEDIA_IDS: ${{ vars.INSTAGRAM_PUBLIC_MEDIA_IDS }}
+        run: node scripts/collect.ts
+      - name: Publicar a lista
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view radar-publico >/dev/null 2>&1; then
+            gh release create radar-publico mentions.json --target "$GITHUB_SHA" --title "Menções públicas" --notes "Coleta das fontes disponíveis do radar." --prerelease
+          else
+            gh release upload radar-publico mentions.json --clobber
+          fi

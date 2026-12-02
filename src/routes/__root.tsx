@@ -81,10 +81,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Radar de pedidos · Z Sites" },
+      { title: "Radar de prospecção · Z Sites" },
       { name: "description", content: "Pedidos públicos de criação de sites para a equipe Z Sites." },
       { name: "author", content: "Z Sites" },
-      { property: "og:title", content: "Radar de pedidos · Z Sites" },
+      { property: "og:title", content: "Radar de prospecção · Z Sites" },
       { property: "og:description", content: "Pedidos públicos de criação de sites para a equipe Z Sites." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

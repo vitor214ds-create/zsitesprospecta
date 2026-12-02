@@ -2,9 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, Radar, Search, Bookmark, Plus } from "lucide-react";
 import { brazilDate, initialLead, mergeLeads, readLeads, safeLink, searches, searchBluesky, stages, storageKey, type Lead, type Stage } from "../lib/radar";
+import { Advertisers } from "../components/Advertisers";
+import { Mentions } from "../components/Mentions";
 import "../lib/radar.css";
 
-const title = "Radar de pedidos · Z Sites";
+const title = "Radar de prospecção · Z Sites";
 export const Route = createFileRoute("/")({
   head: () => ({meta: [{ title }, { name: "description", content: "Pesquise pedidos públicos de criação de sites e acompanhe as conversas com os compradores." }]}),
   component: Dashboard,
@@ -13,6 +15,7 @@ function External({href, label, primary = false}: {href: string; label: string; 
   return <a className={primary ? "rad-link strong" : "rad-link"} href={href} target="_blank" rel="noopener noreferrer">{label}<ArrowUpRight size={15} aria-hidden /></a>;
 }
 function Dashboard() {
+  const [tab, setTab] = useState("Menções");
   const [leads, setLeads] = useState<Lead[]>([initialLead]);
   const current = useRef(leads);
   const [now, setNow] = useState(0);
@@ -81,7 +84,11 @@ function Dashboard() {
   }
   const shown = leads.filter(r => filter === "Todos" || r.state === filter);
   return <div className="radar"><header className="rad-bar"><div><Radar aria-hidden size={24}/><b>Z Sites</b><span>Prospecção</span></div></header>
-    <main className="rad-main"><h1>Radar de pedidos</h1><p className="rad-intro">Encontre pedidos públicos de sites e fale com o comprador pelo canal indicado.</p>
+    <main className="rad-main"><h1>Radar de prospecção</h1><p className="rad-intro">Acompanhe conversas sobre sites e encontre empresas que anunciam no Brasil.</p>
+    <nav className="panel-nav" aria-label="Áreas do radar">{["Menções","Anunciantes","Pedidos salvos"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+    {tab==="Menções"&&<Mentions saved={new Set(leads.map(r=>r.source))} onSave={r=>update(rows=>mergeLeads(rows,[r]))}/>}
+    {tab==="Anunciantes"&&<Advertisers/>}
+    {tab==="Pedidos salvos"&&<>
     <section className="rad-panel"><h2><Search size={20}/>Pesquisar nas redes</h2>
       <div className="rad-fields"><label>Frase do comprador<input maxLength={140} value={phrase} onChange={e => setPhrase(e.target.value)} /></label>
         <label>Período<select value={days} onChange={e => setDays(Number(e.target.value))}><option value={1}>Últimas 24 horas</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option></select></label></div>
@@ -105,5 +112,5 @@ function Dashboard() {
       <label>O que o comprador pediu?<textarea name="evidence" rows={3} maxLength={650} required/></label>
       <label>Link de contato indicado pelo comprador (opcional)<input name="contact" type="url" placeholder="Perfil, Instagram ou https://wa.me/…"/></label>
       <label className="rad-check"><input type="checkbox" required/>Conferi o autor, a data e o canal na publicação original.</label>
-      <button className="strong">Salvar pedido</button><p role="status">{formNote}</p></form></details><footer>{storage}</footer></main></div>;
+      <button className="strong">Salvar pedido</button><p role="status">{formNote}</p></form></details></>}<footer>{storage}</footer></main></div>;
 }
