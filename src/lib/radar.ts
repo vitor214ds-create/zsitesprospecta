@@ -82,7 +82,7 @@ export function candidate(post: PublicPost, since: number, now: number): Lead | 
   const text = post?.record?.text;
   const created = Date.parse(post?.record?.createdAt ?? "");
   const match = /^at:\/\/(did:[^/]+)\/app\.bsky\.feed\.post\/([a-z0-9._~-]+)$/i.exec(post?.uri ?? "");
-  if (!match || match[1] !== post.author?.did || typeof text !== "string" ||
+  if (!match?.[1] || match[1] !== post.author?.did || typeof text !== "string" ||
       !Number.isFinite(created) || created < since || created > now) return null;
   const t = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (!/\b(site|sites|website|landing page|loja virtual|e-commerce)\b/.test(t) ||

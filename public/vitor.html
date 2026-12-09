@@ -1,0 +1,714 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vitor · Z Sites</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#142d29;font:16px/1.5 "Segoe UI",Arial,sans-serif}header{background:#133c35;color:white;padding:18px max(5vw,18px);display:flex;align-items:center;gap:12px}header b{font-size:24px}header span{margin-left:auto;color:#bce6cd;font-size:14px}main,nav{max-width:1120px;margin:auto;padding:16px}nav{display:flex;gap:6px;overflow:auto}button,input,select,textarea{font:inherit;border:1px solid #bdccc3;border-radius:7px;padding:8px 11px;background:white;color:inherit}button{cursor:pointer}button:hover,button.on{background:#165747;color:white}section,article,details{background:white;border:1px solid #dce4dc;padding:16px;border-radius:12px;margin:10px 0}h1,h2,h3,p{margin:5px 0 12px}small{color:#53695f}label{display:block;margin:8px 0}label input,label textarea,label select{display:block;width:100%;max-width:550px}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.metric{font-size:25px}.pill{background:#dcefe4;border-radius:20px;padding:3px 10px;font-size:13px}#notice{position:sticky;top:0;color:#174834;background:#e3efcf;padding:0 15px}article p{white-space:pre-wrap;overflow-wrap:anywhere}button:focus-visible{outline:3px solid #c87a31}nav button{white-space:nowrap}summary{cursor:pointer}a{color:#165747}</style>
+<header><b>Vitor</b> <strong>Z Sites</strong><span>Simulação · gasto real R$ 0</span></header><nav id="nav"></nav><main><p role="status" id="notice"></p><div id="app"></div></main>
+<script>const module={exports:{}};const exports=module.exports;(()=>{ "use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.spTime = exports.norm = exports.brl = void 0;
+exports.log = log;
+exports.spParts = spParts;
+exports.createState = createState;
+exports.explain = explain;
+exports.addLead = addLead;
+exports.recordConsent = recordConsent;
+exports.parseCsv = parseCsv;
+exports.addLine = addLine;
+exports.setLineConnected = setLineConnected;
+exports.inWindow = inWindow;
+exports.preflight = preflight;
+exports.simTransport = simTransport;
+exports.tick = tick;
+exports.statusUpdate = statusUpdate;
+exports.reconcile = reconcile;
+exports.recover = recover;
+exports.takeOver = takeOver;
+exports.giveBack = giveBack;
+exports.staffReply = staffReply;
+exports.confirmPayment = confirmPayment;
+exports.can = can;
+exports.inbound = inbound;
+exports.commit = commit;
+exports.validateOffer = validateOffer;
+exports.optOut = optOut;
+exports.funnel = funnel;
+exports.weekly = weekly;
+exports.purge = purge;
+const DAY = 86400000, TZ = "America/Sao_Paulo";
+const brl = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+exports.brl = brl;
+const norm = (v) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+exports.norm = norm;
+const digits = (v) => v.replace(/\D/g, "");
+function id(s, p) { s.seq += 1; return p + s.seq; }
+function log(s, who, what, at) { s.audit.unshift({ at, who, what }); s.audit.length = Math.min(s.audit.length, 500); }
+function alert(s, text) { if (!s.alerts.includes(text))
+    s.alerts.unshift(text); }
+function spParts(now) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", hourCycle: "h23", weekday: "short" }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
+    return { y: Number(p["year"]), m: Number(p["month"]), d: Number(p["day"]), hour: Number(p["hour"]), weekday: String(p["weekday"]) };
+}
+const spTime = (now) => new Date(now).toLocaleString("pt-BR", { timeZone: TZ, dateStyle: "short", timeStyle: "short" });
+exports.spTime = spTime;
+function createState() {
+    return {
+        seq: 0, day: "", month: "", spentDay: 0, spentMonth: 0,
+        settings: { mode: "simulação", globalPause: false, dailyApproaches: 40, perLine: 20, distribution: "igual", segmentLine: {},
+            realDailyCap: 0, realMonthlyCap: 0, simDailyCap: 5, simMonthlyCap: 50, templateCost: 0.35, retentionDays: 180,
+            paymentLink: "", startHour: 8, endHour: 19 },
+        lines: [], leads: [], convs: [], outbox: [], tasks: [],
+        services: [
+            { id: "site", name: "Site padrão", price: 560, floor: 499, deliverables: "Site de até 5 seções, adaptado ao celular, botão de WhatsApp, formulário de contato e publicação", deadline: "7 dias úteis após o briefing", recurring: "Domínio e hospedagem não inclusos (cobrança do provedor escolhido)", conditions: ["R$ 520 à vista no Pix", "R$ 560 em 2x sem juros"] },
+            { id: "agenda", name: "Agenda integrada ao site", price: null, floor: null, deliverables: "A definir pela equipe", deadline: "A definir", recurring: "Pode haver mensalidade da ferramenta de agenda", conditions: [] },
+            { id: "automacao", name: "Automação de WhatsApp", price: null, floor: null, deliverables: "Qualificação com a equipe", deadline: "A definir", recurring: "Custos de mensagens da Meta", conditions: [] },
+            { id: "app", name: "Aplicativo", price: null, floor: null, deliverables: "Qualificação com a equipe", deadline: "A definir", recurring: "A definir", conditions: [] },
+        ],
+        portfolio: [], templates: [
+            { name: "zsites_retorno_orcamento", purpose: "pedido de orçamento", approved: false, text: "Oi, {{nome}}! Aqui é a assistente virtual da Z Sites. Você pediu informações sobre um site para a {{empresa}}. Posso te mostrar um exemplo voltado ao seu tipo de negócio?" },
+            { name: "zsites_retorno_agendado", purpose: "retorno combinado", approved: false, text: "Oi, {{nome}}! Aqui é a assistente virtual da Z Sites, retornando como combinado sobre {{assunto}}. Podemos continuar?" },
+        ],
+        seenEvents: [], alerts: [], audit: [], locks: [],
+    };
+}
+// ---------- Leads ----------
+function explain(l, s) {
+    const consent = l.consent ? `autorizou ${l.consent.purpose} (${l.consent.source})` : "ainda não autorizou contato";
+    if (l.optOut)
+        return { priority: "baixa", why: "Pediu para não receber mensagens comerciais.", next: "Não contatar por nenhuma linha." };
+    const conv = s?.convs.find(c => c.leadId === l.id);
+    const priority = l.intent === "alta" ? "alta" : l.intent === "média" || l.site === "tem site e pediu reformulação" ? "média" : "baixa";
+    const why = `Prioridade ${priority}. ${l.reason}. Necessidade: ${l.need || l.site}. Contato: ${consent}.`;
+    const next = conv ? conv.nextAction : l.consent ? "O agente envia a primeira abordagem pelo modelo aprovado no próximo horário comercial." : "Pesquisar e qualificar a empresa; a equipe decide se pede autorização por um canal permitido.";
+    return { priority, why, next };
+}
+function addLead(s, input, who, now) {
+    const phone = digits(input.phone);
+    const found = phone ? s.leads.find(l => digits(l.phone) === phone) : undefined;
+    if (found) {
+        if (input.consent && !found.consent)
+            found.consent = input.consent;
+        return { lead: found, duplicate: true };
+    }
+    const lead = { ...input, phone, id: id(s, "lead"), optOut: s.leads.some(l => l.optOut && digits(l.phone) === phone) };
+    s.leads.push(lead);
+    log(s, who, `Lead ${lead.company || lead.name} registrado (${lead.source})`, now);
+    return { lead, duplicate: false };
+}
+function recordConsent(s, leadId, c, who, now) {
+    const l = s.leads.find(x => x.id === leadId);
+    if (!l)
+        throw Error("Lead não encontrado");
+    l.consent = c;
+    log(s, who, `Autorização registrada para ${l.company}: "${c.text}"`, now);
+}
+function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = "", q = false;
+    const sep = (text.split("\n")[0] ?? "").includes(";") ? ";" : ",";
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) {
+            if (ch === '"' && text[i + 1] === '"') {
+                cell += '"';
+                i++;
+            }
+            else if (ch === '"')
+                q = false;
+            else
+                cell += ch;
+        }
+        else if (ch === '"')
+            q = true;
+        else if (ch === sep) {
+            row.push(cell.trim());
+            cell = "";
+        }
+        else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && text[i + 1] === "\n")
+                i++;
+            row.push(cell.trim());
+            if (row.some(Boolean))
+                rows.push(row);
+            row = [];
+            cell = "";
+        }
+        else
+            cell += ch;
+    }
+    row.push(cell.trim());
+    if (row.some(Boolean))
+        rows.push(row);
+    return rows;
+}
+// ---------- Lines ----------
+function addLine(s, l, who, now) {
+    if (s.lines.some(x => x.phoneNumberId === l.phoneNumberId))
+        throw Error("Este identificador já está cadastrado");
+    const line = { ...l, id: id(s, "line"), sentToday: 0, registered: true, receiveVerified: false, sendVerified: false, connected: true, paused: false };
+    s.lines.push(line);
+    log(s, who, `Linha ${line.name} cadastrada`, now);
+    return line;
+}
+function setLineConnected(s, lineId, connected, now, error = "") {
+    const l = s.lines.find(x => x.id === lineId);
+    if (!l)
+        return;
+    l.connected = connected;
+    if (connected)
+        delete l.error;
+    else {
+        l.error = error || "Conexão perdida. Abra Meus números → Reconectar e refaça a autorização no fluxo oficial da Meta.";
+        const open = s.convs.filter(c => c.lineId === lineId).length;
+        alert(s, `Linha ${l.name} desconectada: fila pausada. ${open} conversa(s) preservada(s) aguardando reconexão.`);
+    }
+    log(s, "sistema", `Linha ${l.name} ${connected ? "reconectada" : "desconectada"}`, now);
+}
+// ---------- Budget / checks ----------
+function caps(s) { return s.settings.mode === "real" ? [s.settings.realDailyCap, s.settings.realMonthlyCap] : [s.settings.simDailyCap, s.settings.simMonthlyCap]; }
+function rollover(s, now) {
+    const p = spParts(now), day = `${p.y}-${p.m}-${p.d}`, month = `${p.y}-${p.m}`;
+    if (s.day !== day) {
+        s.day = day;
+        s.spentDay = 0;
+        s.lines.forEach(l => (l.sentToday = 0));
+        s.alerts = s.alerts.filter(a => !a.startsWith("Teto diário"));
+    }
+    if (s.month !== month) {
+        s.month = month;
+        s.spentMonth = 0;
+    }
+}
+function inWindow(c, now) { return c.lastInbound !== undefined && now - c.lastInbound < DAY; }
+function preflight(s, m, now) {
+    const lead = s.leads.find(l => l.id === m.leadId), conv = s.convs.find(c => c.id === m.convId), line = s.lines.find(l => l.id === m.lineId);
+    if (!lead || !conv || !line)
+        return { block: "Registro incompleto. Revise o lead." };
+    if (lead.optOut)
+        return { block: "Contato descadastrado. Nenhuma ação comercial permitida." };
+    if (conv.mode === "humano" && !m.staff)
+        return { block: "Atendente assumiu a conversa. Resposta automática cancelada." };
+    if ((m.kind === "abordagem" && (!lead.requestConfirmed || lead.consent?.purpose !== "contato comercial")) || (m.kind !== "resposta" && !lead.consent))
+        return { block: "Sem autorização de contato registrada. Peça autorização por um canal permitido." };
+    if (s.settings.globalPause)
+        return { hold: "Todos os envios estão pausados. Retome em Caixa de entrada." };
+    if (!line.connected)
+        return { hold: `Linha ${line.name} desconectada. Reconecte em Meus números.` };
+    if (line.paused)
+        return { hold: `Linha ${line.name} pausada pela equipe.` };
+    if (s.settings.mode === "real" && m.template && !s.templates.some(t => t.name === m.template && t.approved))
+        return { hold: "Modelo pendente de aprovação." };
+    if (s.settings.mode === "real" && (!line.sendVerified || !line.receiveVerified))
+        return { hold: "Envio da linha ainda não verificado com a Meta." };
+    const free = inWindow(conv, now);
+    if (!free) {
+        const t = s.templates.find(x => x.name === m.template);
+        if (!t)
+            return { hold: "Fora da janela de 24 horas: é preciso um modelo aprovado." };
+        if (!t.approved)
+            return { hold: `Modelo ${t.name} ainda não aprovado pela Meta.` };
+    }
+    if (m.kind === "abordagem") {
+        const day = (t) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(t);
+        const sent = s.outbox.filter(x => x.kind === "abordagem" && x.sentAt && day(x.sentAt) === day(now) && ["aceita pela API", "entregue", "lida", "incerta", "enviando"].includes(x.status));
+        if (sent.length >= s.settings.dailyApproaches || sent.filter(x => x.lineId === line.id).length >= s.settings.perLine)
+            return { hold: "Teto de abordagens do dia atingido." };
+        const p = spParts(now);
+        if (["Sat", "Sun"].includes(p.weekday) || p.hour < s.settings.startHour || p.hour >= s.settings.endHour)
+            return { hold: "Fora do horário comercial. Será enviada no próximo dia útil." };
+    }
+    const cost = m.template || !free ? s.settings.templateCost : 0;
+    const [d, mo] = caps(s);
+    if (cost > 0 && (s.spentDay + cost > (d ?? 0) || s.spentMonth + cost > (mo ?? 0))) {
+        alert(s, `Teto diário ou mensal atingido (${s.settings.mode}). Envios pagos pausados; mensagens recebidas continuam visíveis.`);
+        return { hold: "Teto de gasto atingido. Aumente o teto ou aguarde o próximo período." };
+    }
+    m.cost = cost;
+    return {};
+}
+// ---------- Outbox ----------
+function queue(s, conv, text, kind, now, template, dueAt = now) {
+    const m = { id: id(s, "msg"), convId: conv.id, leadId: conv.leadId, lineId: conv.lineId, text, kind, status: "fila", cost: 0, createdAt: now, dueAt };
+    if (template)
+        m.template = template;
+    s.outbox.push(m);
+    return m;
+}
+function fill(t, v) { return t.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? ""); }
+function pickLine(s, lead) {
+    const usable = s.lines.filter(l => l.connected && !l.paused && l.sentToday < s.settings.perLine);
+    if (s.settings.distribution === "por segmento") {
+        const want = s.settings.segmentLine[(0, exports.norm)(lead.segment)];
+        return usable.find(l => l.id === want);
+    }
+    if (s.settings.distribution === "por atendente" && lead.assignee)
+        return usable.find(l => l.owner === lead.assignee);
+    return [...usable].sort((a, b) => a.sentToday - b.sentToday)[0];
+}
+function enqueueApproaches(s, now) {
+    let today = s.lines.reduce((n, l) => n + l.sentToday, 0);
+    for (const lead of s.leads) {
+        if (today >= s.settings.dailyApproaches)
+            break;
+        if (!lead.phone || !lead.consent || lead.consent.purpose !== "contato comercial" || lead.optOut || s.convs.some(c => c.leadId === lead.id))
+            continue;
+        if (!lead.requestConfirmed || !(0, exports.norm)(lead.service).includes("site"))
+            continue; // the template text says "você pediu": only for confirmed requests
+        const line = pickLine(s, lead);
+        if (!line)
+            continue;
+        const conv = newConv(s, lead, line);
+        const t = s.templates.find(x => x.purpose === "pedido de orçamento");
+        queue(s, conv, fill(t?.text ?? "", { nome: lead.name.split(" ")[0] ?? lead.name, empresa: lead.company }), "abordagem", now, t?.name);
+        conv.nextAction = "Aguardando envio da primeira abordagem.";
+        line.sentToday++;
+        today++;
+    }
+}
+function newConv(s, lead, line) {
+    lead.lineId = line.id;
+    const c = { id: id(s, "conv"), leadId: lead.id, lineId: line.id, mode: "agente", assignee: lead.assignee ?? line.owner, messages: [], summary: lead.reason, agreement: "Nenhum combinado ainda.", nextAction: "", proposals: [], payment: "pendente", production: false, rounds: 0, objections: [] };
+    s.convs.push(c);
+    return c;
+}
+function simTransport(fail = () => null) {
+    return m => fail(m) ?? { result: "aceita", wamid: "wamid.SIM." + m.id };
+}
+function tick(s, now, send) {
+    rollover(s, now);
+    for (const t of s.tasks)
+        if (t.status === "agendada" && t.dueAt <= now) {
+            const c = s.convs.find(x => x.id === t.convId);
+            t.status = "executada";
+            if (!c)
+                continue;
+            const lead = s.leads.find(l => l.id === c.leadId);
+            const tp = s.templates.find(x => x.purpose === "retorno combinado");
+            queue(s, c, inWindow(c, now) ? `Oi! Retornando como combinado sobre ${t.subject}. Podemos continuar?` : fill(tp?.text ?? "", { nome: lead?.name.split(" ")[0] ?? "", assunto: t.subject }), "retorno", now, inWindow(c, now) ? undefined : tp?.name);
+        }
+    if (!s.settings.globalPause)
+        enqueueApproaches(s, now);
+    for (const m of s.outbox) {
+        if (m.status !== "fila" || m.dueAt > now || s.locks.includes(m.convId))
+            continue;
+        const check = preflight(s, m, now);
+        if (check.block) {
+            m.status = m.kind === "resposta" ? "cancelada" : "bloqueada";
+            m.reason = check.block;
+            continue;
+        }
+        if (check.hold) {
+            m.reason = check.hold;
+            continue;
+        }
+        const line = s.lines.find(l => l.id === m.lineId);
+        m.sentAt = now;
+        m.status = "enviando";
+        delete m.reason;
+        const r = send(m, line);
+        if (r.result === "aceita") {
+            m.status = "aceita pela API";
+            m.wamid = r.wamid;
+            s.spentDay += m.cost;
+            s.spentMonth += m.cost;
+            const c = s.convs.find(x => x.id === m.convId);
+            c.messages.push({ from: m.staff ? "atendente" : "agente", text: m.text, at: now });
+            if (m.kind === "abordagem")
+                c.nextAction = "Aguardar resposta do cliente.";
+        }
+        else if (r.result === "falha") {
+            m.status = "falha";
+            m.reason = r.error;
+        }
+        else {
+            if (s.settings.mode === "real") {
+                s.settings.globalPause = true;
+                s.spentDay += m.cost;
+                s.spentMonth += m.cost;
+            }
+            m.status = "incerta";
+            m.reason = "Falha de rede após o envio: confirme pelo status da Meta antes de reenviar.";
+        }
+    }
+}
+function statusUpdate(s, eventId, wamid, status, now) {
+    if (s.seenEvents.includes(eventId))
+        return false;
+    s.seenEvents.push(eventId);
+    const m = s.outbox.find(x => x.wamid === wamid);
+    if (!m)
+        return true;
+    const order = ["aceita pela API", "entregue", "lida"];
+    if (status === "falha" || order.indexOf(status) > order.indexOf(m.status))
+        m.status = status;
+    log(s, "meta", `Status ${status} para ${m.id}`, now);
+    return true;
+}
+function reconcile(s, msgId, delivered) {
+    const m = s.outbox.find(x => x.id === msgId);
+    if (!m || m.status !== "incerta")
+        return;
+    if (delivered)
+        m.status = "aceita pela API";
+    else {
+        m.status = "fila";
+        delete m.reason;
+    }
+}
+/** After a restart, anything caught mid-send is uncertain: never resend it blindly. */
+function recover(raw) {
+    const s = JSON.parse(raw);
+    s.locks = [];
+    for (const m of s.outbox)
+        if (m.status === "enviando") {
+            if (s.settings.mode === "real")
+                s.settings.globalPause = true;
+            m.status = "incerta";
+            m.reason = "O servidor reiniciou durante o envio. Confirme o status antes de repetir.";
+        }
+    return s;
+}
+// ---------- Team controls ----------
+function takeOver(s, convId, who, now) {
+    const c = s.convs.find(x => x.id === convId);
+    if (!c)
+        return;
+    c.mode = "humano";
+    c.assignee = who;
+    delete c.draft;
+    for (const m of s.outbox)
+        if (m.convId === convId && m.status === "fila" && m.kind === "resposta") {
+            m.status = "cancelada";
+            m.reason = "Atendente assumiu a conversa.";
+        }
+    c.nextAction = `${who} conduz a conversa.`;
+    log(s, who, `Assumiu a conversa ${convId}`, now);
+}
+function giveBack(s, convId, who, now) {
+    const c = s.convs.find(x => x.id === convId);
+    if (!c)
+        return;
+    c.mode = "agente";
+    delete c.handoff;
+    c.nextAction = "Agente retoma a partir do último combinado.";
+    log(s, who, `Devolveu a conversa ${convId} ao agente`, now);
+}
+function staffReply(s, convId, who, text, now) {
+    const c = s.convs.find(x => x.id === convId);
+    if (!c)
+        return;
+    if (c.mode !== "humano")
+        takeOver(s, convId, who, now);
+    queue(s, c, text, "resposta", now).staff = who;
+    s.outbox[s.outbox.length - 1].status = "fila";
+}
+function confirmPayment(s, convId, who, role, now) {
+    if (role !== "admin")
+        throw Error("Somente o administrador confirma pagamento");
+    const c = s.convs.find(x => x.id === convId);
+    if (!c || c.acceptedVersion === undefined)
+        throw Error("Não há aceite registrado");
+    c.payment = "confirmado";
+    log(s, who, `Pagamento conferido manualmente na conversa ${convId}`, now);
+}
+function can(role, action) { return role === "admin" || action === "linhas" && false; }
+// ---------- Inbound + agent ----------
+function inbound(s, e, now, opts = {}) {
+    if (s.seenEvents.includes(e.id))
+        return { duplicate: true };
+    s.seenEvents.push(e.id);
+    const line = s.lines.find(l => l.phoneNumberId === e.phoneNumberId);
+    if (!line) {
+        alert(s, `Mensagem recebida para um identificador não cadastrado (${e.phoneNumberId}).`);
+        return { duplicate: false };
+    }
+    line.lastEvent = (0, exports.spTime)(e.at);
+    line.receiveVerified = true;
+    let lead = s.leads.find(l => digits(l.phone) === digits(e.from));
+    if (!lead)
+        lead = addLead(s, { name: e.name ?? "Contato do WhatsApp", company: "", phone: e.from, city: "", state: "", segment: "", service: "", source: "WhatsApp (cliente iniciou)", sourceDate: new Date(e.at).toISOString(), reason: "Cliente iniciou a conversa", need: "A descobrir", intent: "média", site: "site não localizado nessa fonte", requestConfirmed: false }, "sistema", now).lead;
+    if (!lead.consent)
+        lead.consent = { text: "Cliente iniciou a conversa pelo WhatsApp", purpose: "atendimento", source: line.name, date: new Date(e.at).toISOString() };
+    let c = s.convs.find(x => x.leadId === lead.id && x.lineId === line.id) ?? newConv(s, lead, line);
+    if (e.echo) { // message the team sent from the phone (coexistence): the AI must not talk over it
+        c.messages.push({ from: "atendente", text: "(pelo celular) " + e.text, at: e.at });
+        if (c.mode === "agente")
+            takeOver(s, c.id, line.owner, now);
+        return { duplicate: false, conv: c };
+    }
+    c.messages.push({ from: "cliente", text: e.text.slice(0, 2000), at: e.at });
+    c.lastInbound = Math.max(c.lastInbound ?? 0, e.at);
+    if (/\b(pare|parar|descadastr\w*|remova meu contato|remova meu numero|nao quero (mais )?receber|sair da lista)\b/.test((0, exports.norm)(e.text))) {
+        optOut(s, lead, now);
+        delete c.draft;
+        return { duplicate: false, conv: c };
+    }
+    if (lead.optOut)
+        return { duplicate: false, conv: c };
+    if (c.mode === "humano") {
+        c.nextAction = `Nova mensagem aguardando ${c.assignee}.`;
+        return { duplicate: false, conv: c };
+    }
+    if (s.locks.includes(c.id))
+        return { duplicate: false, conv: c };
+    s.locks.push(c.id);
+    const draft = prepare(s, c, lead, e.classified || e.text, now);
+    if (!opts.deferCommit)
+        commit(s, c.id, draft, now);
+    return { duplicate: false, conv: c, draft };
+}
+function commit(s, convId, draftId, now) {
+    s.locks = s.locks.filter(x => x !== convId);
+    const c = s.convs.find(x => x.id === convId);
+    if (!c || !draftId || c.draft?.id !== draftId || c.mode !== "agente")
+        return false;
+    queue(s, c, c.draft.text, "resposta", now);
+    delete c.draft;
+    return true;
+}
+function handoff(c, why) {
+    c.handoff = `${c.summary}. ${why}`;
+    c.mode = "humano";
+    c.nextAction = "Atendente: " + why;
+}
+function proposalText(p) {
+    return `Resumo da proposta v${p.version}: ${p.service}. Entregáveis: ${p.deliverables}. Total: ${(0, exports.brl)(p.price)}. Custos recorrentes: ${p.recurring}. Condições: ${p.conditions}. Prazo: ${p.deadline}. Responda "aceito" para confirmar esta versão.`;
+}
+/** Server-side guard: nothing reaches a customer as a commitment without passing it. */
+function validateOffer(s, serviceId, price) {
+    const sv = s.services.find(x => x.id === serviceId);
+    if (!sv || sv.price === null || sv.floor === null)
+        return { ok: false, why: "Serviço sem regra de preço cadastrada" };
+    if (price < sv.floor)
+        return { ok: false, why: "Preço abaixo da condição autorizada" };
+    return { ok: true, why: "" };
+}
+function propose(s, c, price, conditions) {
+    const sv = s.services.find(x => x.id === "site");
+    if (!validateOffer(s, "site", price).ok || !sv.deliverables || !sv.deadline || !sv.recurring || !conditions) {
+        handoff(c, "A responsável precisa confirmar as condições e o escopo.");
+        return undefined;
+    }
+    c.proposals.forEach(p => { if (p.status === "enviada")
+        p.status = "substituída"; });
+    const p = { version: c.proposals.length + 1, service: sv.name, deliverables: sv.deliverables, price, recurring: sv.recurring, conditions, deadline: sv.deadline, status: "enviada" };
+    c.proposals.push(p);
+    c.nextAction = `Proposta v${p.version} enviada; aguardar aceite.`;
+    return proposalText(p);
+}
+function prepare(s, c, lead, raw, now) {
+    const t = (0, exports.norm)(raw.trim()), site = s.services.find(x => x.id === "site");
+    let reply = "";
+    const money = /(?:r\$\s*|por\s+|em\s+)(\d{2,5})/.exec(t), offered = money ? Number(money[1]) : NaN;
+    if (/\b(pare|parar|para de mandar|remov\w* (o )?meu (contato|numero)|descadastr\w*|nao quero (mais )?receber|sair da lista)\b/.test(t)) {
+        optOut(s, lead, now);
+        reply = "Pronto, removemos seu contato. A Z Sites não enviará mais mensagens comerciais para este número.";
+    }
+    else if (/(falar com (uma |um )?(pessoa|atendente|humano|responsavel)|reclama|absurdo|cobranca indevida|nao reconheco|estorno|cobraram)/.test(t)) {
+        handoff(c, /cobr|estorno|reconheco/.test(t) ? "Cliente contesta cobrança." : /reclama|absurdo/.test(t) ? "Cliente fez uma reclamação." : "Cliente pediu para falar com uma pessoa.");
+        reply = "Vou chamar uma pessoa da equipe para continuar com você. Ela já recebe o resumo da conversa.";
+    }
+    else if (/amanha.*?(\d{1,2})\s*(h|:00|horas)/.test(t)) {
+        const hour = Number(/amanha.*?(\d{1,2})\s*(h|:00|horas)/.exec(t)?.[1] ?? 14), p = spParts(now);
+        const due = Date.UTC(p.y, p.m - 1, p.d + 1, hour + 3); // São Paulo is UTC-3 (no DST since 2019)
+        const subject = lead.service || "o site";
+        s.tasks.push({ id: id(s, "task"), convId: c.id, dueAt: due, timezone: TZ, subject, status: "agendada" });
+        c.agreement = `Retorno em ${(0, exports.spTime)(due)} (horário de Brasília) sobre ${subject}.`;
+        c.nextAction = c.agreement;
+        reply = `Combinado! Retorno amanhã às ${hour}h (horário de Brasília) para falarmos sobre ${subject}.`;
+    }
+    else if ((/aplicativo|automacao|\bapp\b|agenda integrada/.test((0, exports.norm)(lead.service) + " " + t))) {
+        handoff(c, "Confirmar escopo e orçamento com a equipe.");
+        return undefined;
+    }
+    else if (/^(aceito|fechado|fechou|pode fazer|vamos fechar|topo|de acordo)[.! ]*$/.test(t) && !(offered < (c.proposals.at(-1)?.price ?? site.price ?? 0))) {
+        const p = c.proposals.find(x => x.status === "enviada");
+        if (p && c.messages.some(m => m.from === "agente" && m.text.startsWith("Resumo da proposta v" + p.version + ":"))) {
+            p.status = "aceita";
+            c.acceptedVersion = p.version;
+            c.agreement = `Aceite comercial da proposta v${p.version} (${(0, exports.brl)(p.price)}).`;
+            c.nextAction = "Coletar briefing; pagamento pendente de conferência.";
+            reply = `Ótimo, aceite registrado na proposta v${p.version}. Para o briefing: quais serviços e fotos você quer mostrar no site?` + (s.settings.paymentLink ? ` Pagamento: ${s.settings.paymentLink}` : "");
+        }
+        else
+            reply = propose(s, c, c.rounds ? (c.proposals.at(-1)?.price ?? site.price) : site.price, site.conditions.join(" / ")) ?? "";
+    }
+    else if (Number.isFinite(offered) && /(fecho|faz|consegue|pago|desconto|por)/.test(t)) {
+        c.objections.push("preço");
+        c.rounds++;
+        if (offered >= site.price)
+            reply = propose(s, c, site.price, site.conditions.join(" / ")) ?? "";
+        else if (offered >= site.floor && validateOffer(s, "site", offered).ok)
+            reply = propose(s, c, offered, site.conditions.join(" / ")) ?? "";
+        else if (c.rounds === 1) {
+            const cond = site.conditions[0] ?? "";
+            const price = Number(/(\d{3,5})/.exec(cond)?.[1] ?? site.price);
+            reply = `O pacote padrão fica em ${(0, exports.brl)(site.price)}. O que pesa mais para você: o valor total ou a forma de pagamento?`;
+            c.agreement = `Valor de referência: ${(0, exports.brl)(site.price)}.`;
+            void price;
+        }
+        else {
+            handoff(c, `Cliente insiste em ${(0, exports.brl)(offered)}, fora das condições autorizadas. Falta decisão da responsável.`);
+            reply = "Vou levar sua proposta para a responsável e ela te responde por aqui.";
+        }
+    }
+    else if (/(direto no site|agenda integrada|escolher o horario|agendamento online)/.test(t)) {
+        handoff(c, "Cliente quer agenda integrada ao site: escopo sem preço cadastrado. Confirmar valor.");
+        reply = "Agenda direto no site muda o escopo. Vou confirmar o valor com a equipe e te retorno por aqui.";
+    }
+    else if (/(aplicativo|\bapp\b|automacao|chatbot|robo)/.test(t)) {
+        const sv = s.services.find(x => x.id === (/(automacao|chatbot|robo)/.test(t) ? "automacao" : "app"));
+        if (sv.price === null) {
+            handoff(c, `Interesse em ${sv.name}; não há regra de orçamento cadastrada.`);
+            reply = `${sv.name} depende do que precisa ser feito. Me conta em uma frase qual tarefa você quer resolver? A equipe prepara o valor.`;
+        }
+    }
+    else if (/(quanto|preco|valor|custa|orcamento)/.test(t)) {
+        c.objections.length;
+        reply = /(barbear|salao|clinica|consult|agend)/.test(t + (0, exports.norm)(lead.segment))
+            ? `O site padrão fica em ${(0, exports.brl)(site.price)}. Você quer que o cliente marque pelo seu WhatsApp ou precisa escolher o horário direto no site?`
+            : `O site padrão fica em ${(0, exports.brl)(site.price)}. Você já tem as fotos e textos do negócio ou precisa de ajuda com o conteúdo?`;
+        c.nextAction = "Esclarecer escopo e enviar proposta.";
+    }
+    else if (/(prazo|demora|quando fica)/.test(t) && site.deadline) {
+        c.objections.push("prazo");
+        reply = `O prazo do site padrão é ${site.deadline}. Quer que eu te mande o resumo da proposta?`;
+    }
+    else if (/(exemplo|portf|trabalho|\bsim\b|pode mostrar|quero ver)/.test(t)) {
+        const ex = s.portfolio.find(p => (0, exports.norm)(p.segment) === (0, exports.norm)(lead.segment)) ?? s.portfolio[0];
+        if (ex)
+            reply = `Este é um trabalho real nosso: ${ex.title} — ${ex.url}. Quer um site nessa linha para o seu negócio?`;
+        else {
+            handoff(c, "Cliente pediu exemplo e não há portfólio cadastrado.");
+            reply = "Vou pedir para a equipe te enviar um exemplo real.";
+        }
+    }
+    else if (/(whatsapp|pelo zap)/.test(t)) {
+        reply = propose(s, c, site.price, site.conditions.join(" / ")) ?? "";
+    }
+    else if (/(confia|golpe|seguro|garantia)/.test(t)) {
+        c.objections.push("confiança");
+        handoff(c, "Cliente tem dúvidas de confiança; precisa de contato humano.");
+        reply = "Entendo. Vou pedir para a responsável falar com você e mostrar nossos trabalhos.";
+    }
+    else {
+        handoff(c, "Dúvida sem resposta na base comercial.");
+        reply = "Boa pergunta. Vou confirmar com a equipe para não te passar nada errado.";
+    }
+    if (!reply)
+        return undefined;
+    c.summary = summarize(c, lead);
+    c.draft = { id: id(s, "draft"), text: reply };
+    return c.draft.id;
+}
+function summarize(c, l) {
+    const parts = [`${l.company || l.name}${l.segment ? ` (${l.segment})` : ""} quer ${l.service || "um site"}`];
+    if (c.objections.length)
+        parts.push(`objeções: ${[...new Set(c.objections)].join(", ")}`);
+    if (c.proposals.length)
+        parts.push(`última proposta v${c.proposals.length}`);
+    return parts.join("; ");
+}
+function optOut(s, lead, now) {
+    for (const l of s.leads)
+        if (digits(l.phone) === digits(lead.phone))
+            l.optOut = true;
+    const convs = new Set(s.convs.filter(c => s.leads.find(l => l.id === c.leadId)?.optOut).map(c => c.id));
+    for (const t of s.tasks)
+        if (convs.has(t.convId) && t.status === "agendada")
+            t.status = "cancelada";
+    for (const m of s.outbox)
+        if (convs.has(m.convId) && m.status === "fila") {
+            m.status = "cancelada";
+            m.reason = "Descadastro do cliente";
+        }
+    log(s, "sistema", `Descadastro aplicado em todas as linhas para ${lead.company || lead.name}`, now);
+}
+// ---------- Results ----------
+function funnel(s, filter = () => true) {
+    const leads = s.leads.filter(filter), ids = new Set(leads.map(l => l.id)), convs = s.convs.filter(c => ids.has(c.leadId));
+    const sent = new Set(s.outbox.filter(m => ids.has(m.leadId) && ["entregue", "lida"].includes(m.status)).map(m => m.leadId));
+    return { encontrados: leads.length, podiamReceber: leads.filter(l => l.consent && !l.optOut).length, receberam: sent.size,
+        responderam: convs.filter(c => c.messages.some(m => m.from === "cliente")).length, proposta: convs.filter(c => c.proposals.length).length,
+        aceitaram: convs.filter(c => c.acceptedVersion !== undefined).length, pagaram: convs.filter(c => c.payment === "confirmado").length };
+}
+function weekly(s, now) {
+    const recent = s.convs.filter(c => c.messages.some(m => m.at > now - 7 * DAY));
+    const counts = {};
+    recent.forEach(c => new Set(c.objections).forEach(o => (counts[o] = (counts[o] ?? 0) + 1)));
+    const examples = recent.flatMap(c => c.messages.filter(m => m.from === "cliente").slice(0, 1)).slice(0, 3)
+        .map(m => m.text.replace(/\d{4,}/g, "••••").replace(/\b[A-ZÁ-Ú][a-zá-ú]+ [A-ZÁ-Ú][a-zá-ú]+\b/g, "[nome]"));
+    const tips = [];
+    if ((counts["preço"] ?? 0) > 0)
+        tips.push("Avaliar se a condição à vista está clara na primeira resposta de preço (requer aprovação do administrador).");
+    if (!s.portfolio.length)
+        tips.push("Cadastrar ao menos um trabalho real no portfólio.");
+    if (s.templates.some(t => !t.approved))
+        tips.push("Há modelos aguardando aprovação na Meta.");
+    return { amostra: recent.length, objeções: counts, exemplos: examples, sugestões: tips };
+}
+function purge(s, now) {
+    const limit = now - s.settings.retentionDays * DAY;
+    for (const c of s.convs)
+        c.messages = c.messages.filter(m => m.at >= limit);
+    s.audit = s.audit.filter(a => a.at >= limit);
+}
+ })(); const e=module.exports; const clock=Date.parse('2026-12-08T13:00:00Z');
+function lead(input,now){
+ const val=k=>String(input[k]??'').trim().slice(0,1000);
+ let phone=val('phone').replace(/\D/g,''); if([10,11].includes(phone.length))phone='55'+phone;
+ if(phone&&!/^\d{10,15}$/.test(phone))throw Error('Confira o telefone com DDD.');
+ if(!val('company')&&!val('name'))throw Error('Informe o nome da empresa.');
+ return {name:val('name')||val('company'),company:val('company'),phone,city:val('city'),state:val('state'),segment:val('segment'),service:val('service')||'A qualificar',source:val('source')||'Equipe',sourceDate:new Date(now).toISOString(),reason:val('reason')||'Pesquisa comercial',need:val('need')||'A qualificar',intent:val('intent')||'sem sinal',site:val('site')||'site não localizado nessa fonte',requestConfirmed:false};
+}
+function seed(now=clock){
+ const s=e.createState();
+ for(const [i,owner] of ['Atendente 1','Atendente 2'].entries()){
+ const l=e.addLine(s,{name:'Linha simulada '+(i+1),owner,phone:'SIM-0'+(i+1),phoneNumberId:'SIM-'+(i+1)},'demo',now);l.receiveVerified=l.sendVerified=true;
+ }
+ s.templates.forEach(t=>t.approved=true);
+ for(const [i,company] of ['Barbearia Horizonte','Clínica Ipê','Oficina da Vila'].entries()){
+ const row=lead({company,phone:'550000000000'+i,city:'Campinas',state:'SP',segment:['Barbearia','Clínica','Oficina'][i],service:'Site',source:'Exemplo fictício',reason:i<2?'Solicitou orçamento de site':'Empresa encontrada em diretório',intent:i<2?'alta':'sem sinal'},now);
+ if(i<2){row.requestConfirmed=true;row.consent={text:'Autorizo a Z Sites a retornar sobre meu orçamento de site por WhatsApp.',purpose:'contato comercial',source:'Formulário fictício',date:row.sourceDate};} e.addLead(s,row,'demo',now);
+ } return s;
+}
+
+const live=false,user='admin',start=Date.now(),now=()=>clock+Date.now()-start;
+const randomBytes=()=>({toString:()=>crypto.randomUUID()});let s=seed();try{const raw=localStorage.getItem('vitor.demo.v1');if(raw)s=e.recover(raw)}catch{}
+function save(){try{localStorage.setItem('vitor.demo.v1',JSON.stringify(s))}catch{}}
+function tick(){e.tick(s,now(),e.simTransport());for(const m of s.outbox)if(m.status==='aceita pela API')e.statusUpdate(s,'sim:'+m.id,m.wamid,'entregue',now());save()}
+async function action(d,user){
+ const admin=user==='admin', requireAdmin=()=>{if(!admin)throw Error('Ação exclusiva do administrador.');};
+ const c=s.convs.find(v=>v.id===d.id), l=s.lines.find(v=>v.id===d.id);
+ switch(d.action){
+ case 'pausa':if(live&&s.settings.globalPause)requireAdmin();s.settings.globalPause=!s.settings.globalPause;break;
+ case 'linha':if(!l)throw Error('Linha inválida');l.paused=!l.paused;break;
+ case 'assumir':e.takeOver(s,d.id,user,now());break;
+ case 'devolver':e.giveBack(s,d.id,user,now());break;
+ case 'pago':requireAdmin();e.confirmPayment(s,d.id,user,'admin',now());break;
+ case 'mensagem':if(!c||!d.text?.trim())throw Error('Digite uma mensagem.');
+ if(d.tipo==='cliente'&&live)throw Error('Simulação indisponível no modo real.');
+ if(d.tipo==='cliente'){const line=s.lines.find(v=>v.id===c.lineId),lead=s.leads.find(v=>v.id===c.leadId);e.inbound(s,{id:randomBytes(12).toString('hex'),phoneNumberId:line.phoneNumberId,from:lead.phone,text:d.text,at:now()},now());}
+ else e.staffReply(s,c.id,user,d.text,now());break;
+ case 'csv':{const rows=e.parseCsv(d.text);if(d.preview)return {rows:rows.slice(0,6),total:rows.length-1};
+ let fresh=0;for(const row of rows.slice(1)){const obj=Object.fromEntries(Object.entries(d.map).map(([key,index])=>[key,row[index]]));const item=lead(obj,now());if(!item.phone&&s.leads.some(l=>l.source===item.source&&l.company===item.company))continue;if(!e.addLead(s,item,user,now()).duplicate)fresh++;}save();return {fresh};}
+ case 'autorizar':{const row=s.leads.find(l=>l.id===d.id);if(!row?.consent||row.optOut)throw Error('Autorização indisponível.');row.requestConfirmed=true;break;}
+ case 'cadastro':{const item=lead(d,now());if(d.consent?.trim()&&d.source?.trim()&&item.phone){item.consent={text:d.consent,purpose:'contato comercial',source:item.source,date:item.sourceDate};item.requestConfirmed=d.requestConfirmed===true;}e.addLead(s,item,user,now());break;}
+ case 'config':{requireAdmin();const v=s.services[0];const num=k=>{const n=Number(d[k]);if(!Number.isFinite(n)||n<0||n>100000)throw Error('Valor inválido');return n;};const price=num('price'),floor=num('floor'),daily=num('daily'),monthly=num('monthly'),limit=num('limit');if(floor>price||floor<=0)throw Error('Confira o piso e o preço.');Object.assign(v,{price,floor,deliverables:d.scope,deadline:d.deadline,conditions:[d.terms],recurring:d.recurring});Object.assign(s.settings,{[live?'realDailyCap':'simDailyCap']:daily,[live?'realMonthlyCap':'simMonthlyCap']:monthly,dailyApproaches:Math.floor(limit)});if(d.url){const u=new URL(d.url);if(u.protocol!=='https:')throw Error('Use HTTPS no portfólio');s.portfolio=[{segment:'',title:'Projeto da Z Sites',url:u.href}];}break;}
+ default:throw Error('Use o painel instalado para conectar uma linha oficial.');}e.log(s,user,d.action,now());tick();return {ok:true}}
+function demoState(){tick();return {user,live,leads:s.leads.map(l=>({...l,...e.explain(l,s)})),convs:s.convs,lines:s.lines,queue:s.outbox,settings:s.settings,metrics:e.funnel(s),report:e.weekly(s,now()),catalog:s.services,pilot:{lines:[],tests:{}},alerts:s.alerts}}
+
+let S,tab='Oportunidades',query='',csv='',hdr=[],selected='';const tabs=['Oportunidades','Conversas','Meus números','Base comercial','Resultados'];const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const el=id=>document.getElementById(id),btn=(name,act,id='')=>'<button data-act="'+act+'" data-id="'+E(id)+'">'+E(name)+'</button>',field=(name,label,val='')=>'<label>'+label+'<input name="'+name+'" value="'+E(val)+'"></label>',vals=f=>Object.fromEntries(new FormData(f));
+async function call(data){return action(data,user)}
+async function load(){S=demoState();render()}
+function list(){const q=query.toLocaleLowerCase();return S.leads.filter(l=>[l.name,l.company,l.city,l.state,l.service,l.source,l.intent,l.segment,l.next].join(' ').toLowerCase().includes(q)).sort((a,b)=>['alta','média','baixa'].indexOf(a.priority)-['alta','média','baixa'].indexOf(b.priority)).map(l=>'<article><span class="pill">Prioridade '+E(l.priority)+'</span><h3>'+E(l.company||l.name)+'</h3><small>'+E([l.city,l.state,l.segment,l.service,l.source].filter(Boolean).join(' · '))+'</small><p>'+E(l.why)+'</p><b>Próxima ação</b><p>'+E(l.next)+'</p>'+(l.consent&&!l.requestConfirmed&&!l.optOut?btn('Confirmar que conferi o pedido e o telefone','autorizar',l.id):'')+'</article>').join('')||'Nenhum contato encontrado.'}
+function render(){if(S.live)document.querySelector("header span").textContent="WhatsApp oficial · produção";el('nav').innerHTML=tabs.map(t=>'<button class="'+(t===tab?'on':'')+'" data-tab="'+t+'">'+t+'</button>').join('');
+let h='<h1>'+tab+'</h1>';
+if(tab===tabs[0])h+='<p><a href="https://github.com/vitor214ds-create/zsitesprospecta" target="_blank">Guia do projeto</a></p><details><summary>Cadastrar oportunidade</summary><form id="lead">'+[['company','Empresa'],['name','Responsável'],['phone','WhatsApp com DDD'],['city','Cidade'],['state','Estado'],['segment','Segmento'],['service','Serviço desejado'],['reason','Motivo da oportunidade'],['source','Fonte da oportunidade e da autorização'],['consent','Texto da autorização de contato, se houver']].map(x=>field(...x)).join('')+'<label>Intenção<select name="intent"><option>sem sinal</option><option>média</option><option>alta</option></select></label><label><input type="checkbox" name="requested"> Pedido de orçamento confirmado</label><button>Salvar oportunidade</button></form></details><details id="imp"><summary>Importar CSV</summary><input id="file" type="file" accept=".csv,text/csv"><div id="map"></div></details><input id="search" placeholder="Buscar cidade, segmento, origem ou próxima ação" value="'+E(query)+'"><div id="leads">'+list()+'</div>';
+if(tab===tabs[1]){h+='<div class="row">'+btn(S.settings.globalPause?'Retomar envios':'Pausar todos os envios','pausa')+btn('Atualizar','refresh')+'</div>';for(const c of S.convs){const l=S.leads.find(l=>l.id===c.leadId),line=S.lines.find(l=>l.id===c.lineId);h+='<details '+(selected===c.id?'open':'')+' data-conv="'+c.id+'"><summary><b>'+E(l.company||l.name)+'</b> · '+E(line.name)+' · '+E(c.mode)+'</summary><p>'+E(c.handoff||c.summary)+'</p><small>'+E(c.assignee)+' · '+E(c.agreement)+' · '+E(c.nextAction)+'</small>'+c.messages.map(m=>'<article><b>'+E(m.from)+'</b><p>'+E(m.text)+'</p></article>').join('')+'<div class="row">'+btn('Assumir conversa','assumir',c.id)+btn('Devolver ao Vitor','devolver',c.id)+(S.user==='admin'?btn('Confirmar pagamento conferido','pago',c.id):'')+'</div><form class="message" data-id="'+c.id+'"><label>Mensagem de teste<textarea required name="text"></textarea></label><select name="tipo"><option value="cliente">Simular cliente</option><option value="equipe">Responder como atendente</option></select> <button>Enviar mensagem</button></form></details>'}h+='<section><h3>Fila de mensagens</h3>'+S.queue.slice(-20).reverse().map(m=>'<p>'+E(m.kind)+' · '+E(m.status)+' '+E(m.reason)+'</p>').join('')+'</section>'}
+if(tab===tabs[2]){h+=S.lines.map(l=>'<article><h3>'+E(l.name)+'</h3><p>'+E(l.owner)+' · '+E(l.phoneNumberId)+' · '+(l.paused?'pausada':'ativa')+'</p>'+btn(l.paused?'Retomar linha':'Pausar linha','linha',l.id)+'</article>').join('')+'<section><h2>Teste oficial com seu celular</h2><p>Configure as credenciais no servidor conforme o guia. Envie uma mensagem do seu celular para a linha comercial antes de solicitar o teste.</p>'+btn('Descobrir números autorizados','descobrir')+S.pilot.lines.map(l=>'<article><b>'+E(l.verified_name)+'</b> · '+E(l.display_phone_number)+' · '+E(l.id)+' '+btn('Enviar ao meu celular','teste',l.id)+'</article>').join('')+Object.entries(S.pilot.tests).map(([key,p])=>'<p>'+E(key)+' · '+E(p.status||'recebimento verificado')+' · '+(p.delivered&&p.replied?'ida e volta verificadas':'aguardando confirmação')+'<br>'+E(p.lastText)+'</p>').join('')+'</section>'}
+if(tab===tabs[3]){const v=S.catalog[0];h+=v?'<form id="cfg"><section><h2>Pacote padrão de site</h2>'+[['price','Preço de referência (R$)',v.price],['floor','Piso interno (R$)',v.floor],['scope','Entregáveis',v.deliverables],['deadline','Prazo',v.deadline],['recurring','Custos recorrentes',v.recurring],['terms','Condição comercial',v.conditions[0]],['url','Portfólio real (HTTPS)'],['daily','Teto diário (R$)',S.live?S.settings.realDailyCap:S.settings.simDailyCap],['monthly','Teto mensal (R$)',S.live?S.settings.realMonthlyCap:S.settings.simMonthlyCap],['limit','Novas abordagens por dia útil',S.settings.dailyApproaches]].map(x=>field(...x)).join('')+'<button>Salvar regras</button></section></form>':'Alterações comerciais disponíveis ao administrador.'}
+if(tab===tabs[4])h+='<div class="cards">'+Object.entries(S.metrics).map(([k,v])=>'<article><b class="metric">'+E(v)+'</b><br>'+E(({podiamReceber:'com autorização',proposta:'com proposta'})[k]||k)+'</article>').join('')+'</div><section><h2>Resumo semanal simulado</h2><p>'+S.report.amostra+' conversas na amostra.</p>'+Object.entries(S.report.objeções).map(([k,v])=>'<p>'+E(k)+' · '+v+'</p>').join('')+S.report.sugestões.map(x=>'<p>'+E(x)+'</p>').join('')+'</section>';
+el('app').innerHTML=h;if(S.live)document.querySelectorAll('option[value="cliente"]').forEach(o=>o.remove())}
+document.onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.tab){tab=b.dataset.tab;render();return}if(!b.dataset.act)return;try{selected=b.dataset.id;if(b.dataset.act!=='refresh')await call({action:b.dataset.act,id:selected});await load();el('notice').textContent='Painel atualizado.'}catch(e){el('notice').textContent=e.message}};
+document.oninput=ev=>{if(ev.target.id==='search'){query=ev.target.value;el('leads').innerHTML=list()}};
+document.onchange=async ev=>{if(ev.target.id!=='file')return;try{csv=await ev.target.files[0].text();const r=await call({action:'csv',text:csv,preview:true});hdr=r.rows[0]||[];el('map').innerHTML='<p>'+r.total+' registros · prévia</p>'+r.rows.slice(1).map(row=>'<p>'+row.map(E).join(' · ')+'</p>').join('')+'<form id="mapping">'+[['company','Empresa'],['phone','Telefone'],['city','Cidade'],['state','Estado'],['segment','Segmento'],['service','Serviço'],['source','Origem'],['reason','Motivo'],['site','Situação do site']].map(([k,n])=>'<label>'+n+'<select name="'+k+'"><option value="-1">Ignorar</option>'+hdr.map((v,i)=>'<option value="'+i+'" '+(v.toLowerCase()===n.toLowerCase()?'selected':'')+'>'+E(v)+'</option>').join('')+'</select></label>').join('')+'<button>Importar para pesquisa</button></form>'}catch(e){el('notice').textContent=e.message}};
+document.onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=vals(f);try{let result;if(f.id==='mapping')result=await call({action:'csv',text:csv,map:v});else if(f.id==='lead')await call({...v,action:'cadastro',requestConfirmed:v.requested==='on'});else if(f.id==='cfg')await call({...v,action:'config'});else {selected=f.dataset.id;await call({...v,action:'mensagem',id:selected})}await load();el('notice').textContent=result?result.fresh+' novos registros.':'Alteração salva.'}catch(e){el('notice').textContent=e.message}};load();
+</script></html>

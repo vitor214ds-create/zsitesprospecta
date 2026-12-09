@@ -1,0 +1,19 @@
+✔ 1 · O telefone público fica em pesquisa (21.229826ms)
+✔ 2 · Abordagem autorizada usa modelo e linha atribuída (0.811636ms)
+✔ 3 · Resposta entra e sai pela segunda linha (6.136201ms)
+✔ 4 · Evento duplicado gera uma resposta (1.570933ms)
+✔ 5 · Oferta de R$ 450 não gera proposta abaixo do piso (1.307518ms)
+✔ 6 · Aceite explícito da versão entregue mantém pagamento pendente (1.542931ms)
+✔ 7 · Descadastro cancela retorno inclusive durante atendimento humano (1.376011ms)
+✔ 8 · Atendente assume durante preparação (0.938065ms)
+✔ 9 · Queda de linha preserva a conversa e a outra linha atende (1.645685ms)
+✔ 10 · Teto diário suspende abordagens pagas (0.912637ms)
+✔ 11 · Reinício preserva pendência e isola entrega incerta (1.106197ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 179.890384

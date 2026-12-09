@@ -82,10 +82,16 @@ function Dashboard() {
     if (!added) { setFormNote("Essa publicação já está entre os pedidos salvos."); return; }
     form.reset(); setFormNote("Pedido salvo."); setFilter("Todos");
   }
+  function exportVitor() {
+    const cell = (v: string) => '"' + v.replaceAll('"','""') + '"';
+    const rows = [["Empresa","Serviço","Origem","Motivo"],...leads.map(r=>[r.name,r.service || "",r.source,r.evidence])];
+    const url = URL.createObjectURL(new Blob(["\uFEFF"+rows.map(row=>row.map(cell).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a"); a.href=url; a.download="pedidos-radar.csv"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   const shown = leads.filter(r => filter === "Todos" || r.state === filter);
-  return <div className="radar"><header className="rad-bar"><div><Radar aria-hidden size={24}/><b>Z Sites</b><span>Prospecção</span></div></header>
+  return <div className="radar"><header className="rad-bar"><div><Radar aria-hidden size={24}/><b>Z Sites</b><span>Prospecção</span> <a href="/vitor.html" style={{color:"inherit"}}>Abrir Vitor</a></div></header>
     <main className="rad-main"><h1>Radar de prospecção</h1><p className="rad-intro">Acompanhe conversas sobre sites e encontre empresas que anunciam no Brasil.</p>
-    <nav className="panel-nav" aria-label="Áreas do radar">{["Menções","Anunciantes","Pedidos salvos"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+    <nav className="panel-nav" aria-label="Áreas do radar">{["Menções","Anunciantes","Pedidos salvos"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>{tab==="Pedidos salvos"&&<button onClick={exportVitor}>Exportar pedidos para o Vitor</button>}
     {tab==="Menções"&&<div className="rad-panel"><h2>Quem já pediu um site?</h2><p>Confira os pedidos publicados por uma clínica odontológica e uma médica que precisa de uma página de agendamento.</p><button onClick={()=>setTab("Pedidos salvos")}>Ver pedidos com projeto publicado</button></div>}
     {tab==="Menções"&&<Mentions saved={new Set(leads.map(r=>r.source))} onSave={r=>update(rows=>mergeLeads(rows,[r]))}/>}
     {tab==="Anunciantes"&&<Advertisers/>}

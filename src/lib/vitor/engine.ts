@@ -16,7 +16,7 @@ export type Lead = {
 };
 export type MsgStatus = "fila" | "bloqueada" | "enviando" | "aceita pela API" | "entregue" | "lida" | "falha" | "incerta" | "cancelada";
 export type Outgoing = {
-  id: string; convId: string; leadId: string; lineId: string; text: string; template?: string;
+  sentAt?: number; staff?: string; id: string; convId: string; leadId: string; lineId: string; text: string; template?: string;
   kind: "abordagem" | "resposta" | "retorno"; status: MsgStatus; reason?: string; cost: number;
   createdAt: number; dueAt: number; wamid?: string;
 };
@@ -43,7 +43,7 @@ export type State = {
   services: Service[]; portfolio: { segment: string; title: string; url: string }[]; templates: Template[];
   seenEvents: string[]; alerts: string[]; audit: { at: number; who: string; what: string }[]; locks: string[];
 };
-export type Inbound = { id: string; phoneNumberId: string; from: string; name?: string; text: string; at: number; echo?: boolean };
+export type Inbound = { id: string; phoneNumberId: string; from: string; name?: string; text: string; at: number; echo?: boolean; classified?: string };
 export type SendResult = { result: "aceita"; wamid: string } | { result: "falha"; error: string } | { result: "incerta" };
 export type Transport = (m: Outgoing, line: Line) => SendResult;
 
@@ -146,12 +146,13 @@ export function preflight(s: State, m: Outgoing, now: number): { block?: string;
   const lead = s.leads.find(l => l.id === m.leadId), conv = s.convs.find(c => c.id === m.convId), line = s.lines.find(l => l.id === m.lineId);
   if (!lead || !conv || !line) return { block: "Registro incompleto. Revise o lead." };
   if (lead.optOut) return { block: "Contato descadastrado. Nenhuma ação comercial permitida." };
-  if (conv.mode === "humano" && m.kind !== "retorno") return { block: "Atendente assumiu a conversa. Resposta automática cancelada." };
-  if (m.kind !== "resposta" && !lead.consent) return { block: "Sem autorização de contato registrada. Peça autorização por um canal permitido." };
+  if (conv.mode === "humano" && !m.staff) return { block: "Atendente assumiu a conversa. Resposta automática cancelada." };
+  if ((m.kind === "abordagem" && (!lead.requestConfirmed || lead.consent?.purpose !== "contato comercial")) || (m.kind !== "resposta" && !lead.consent)) return { block: "Sem autorização de contato registrada. Peça autorização por um canal permitido." };
   if (s.settings.globalPause) return { hold: "Todos os envios estão pausados. Retome em Caixa de entrada." };
   if (!line.connected) return { hold: `Linha ${line.name} desconectada. Reconecte em Meus números.` };
   if (line.paused) return { hold: `Linha ${line.name} pausada pela equipe.` };
-  if (s.settings.mode === "real" && !line.sendVerified) return { hold: "Envio da linha ainda não verificado com a Meta." };
+  if (s.settings.mode === "real" && m.template && !s.templates.some(t=>t.name===m.template&&t.approved)) return {hold:"Modelo pendente de aprovação."};
+  if (s.settings.mode === "real" && (!line.sendVerified || !line.receiveVerified)) return { hold: "Envio da linha ainda não verificado com a Meta." };
   const free = inWindow(conv, now);
   if (!free) {
     const t = s.templates.find(x => x.name === m.template);
@@ -159,10 +160,13 @@ export function preflight(s: State, m: Outgoing, now: number): { block?: string;
     if (!t.approved) return { hold: `Modelo ${t.name} ainda não aprovado pela Meta.` };
   }
   if (m.kind === "abordagem") {
+    const day = (t: number) => new Intl.DateTimeFormat("sv-SE",{timeZone:TZ}).format(t);
+    const sent = s.outbox.filter(x=>x.kind==="abordagem" && x.sentAt && day(x.sentAt)===day(now) && ["aceita pela API","entregue","lida","incerta","enviando"].includes(x.status));
+    if(sent.length>=s.settings.dailyApproaches || sent.filter(x=>x.lineId===line.id).length>=s.settings.perLine)return {hold:"Teto de abordagens do dia atingido."};
     const p = spParts(now);
     if (["Sat", "Sun"].includes(p.weekday) || p.hour < s.settings.startHour || p.hour >= s.settings.endHour) return { hold: "Fora do horário comercial. Será enviada no próximo dia útil." };
   }
-  const cost = free ? 0 : s.settings.templateCost; const [d, mo] = caps(s);
+  const cost = m.template || !free ? s.settings.templateCost : 0; const [d, mo] = caps(s);
   if (cost > 0 && (s.spentDay + cost > (d ?? 0) || s.spentMonth + cost > (mo ?? 0))) {
     alert(s, `Teto diário ou mensal atingido (${s.settings.mode}). Envios pagos pausados; mensagens recebidas continuam visíveis.`);
     return { hold: "Teto de gasto atingido. Aumente o teto ou aguarde o próximo período." };
@@ -187,8 +191,8 @@ function enqueueApproaches(s: State, now: number) {
   let today = s.lines.reduce((n, l) => n + l.sentToday, 0);
   for (const lead of s.leads) {
     if (today >= s.settings.dailyApproaches) break;
-    if (!lead.consent || lead.consent.purpose !== "contato comercial" || lead.optOut || s.convs.some(c => c.leadId === lead.id)) continue;
-    if (!lead.requestConfirmed) continue; // the template text says "você pediu": only for confirmed requests
+    if (!lead.phone || !lead.consent || lead.consent.purpose !== "contato comercial" || lead.optOut || s.convs.some(c => c.leadId === lead.id)) continue;
+    if (!lead.requestConfirmed || !norm(lead.service).includes("site")) continue; // the template text says "você pediu": only for confirmed requests
     const line = pickLine(s, lead); if (!line) continue;
     const conv = newConv(s, lead, line);
     const t = s.templates.find(x => x.purpose === "pedido de orçamento");
@@ -220,14 +224,14 @@ export function tick(s: State, now: number, send: Transport) {
     if (check.block) { m.status = m.kind === "resposta" ? "cancelada" : "bloqueada"; m.reason = check.block; continue; }
     if (check.hold) { m.reason = check.hold; continue; }
     const line = s.lines.find(l => l.id === m.lineId)!;
-    m.status = "enviando"; delete m.reason;
+    m.sentAt = now; m.status = "enviando"; delete m.reason;
     const r = send(m, line);
     if (r.result === "aceita") {
       m.status = "aceita pela API"; m.wamid = r.wamid; s.spentDay += m.cost; s.spentMonth += m.cost;
-      const c = s.convs.find(x => x.id === m.convId)!; c.messages.push({ from: "agente", text: m.text, at: now });
+      const c = s.convs.find(x => x.id === m.convId)!; c.messages.push({ from: m.staff ? "atendente" : "agente", text: m.text, at: now });
       if (m.kind === "abordagem") c.nextAction = "Aguardar resposta do cliente.";
     } else if (r.result === "falha") { m.status = "falha"; m.reason = r.error; }
-    else { m.status = "incerta"; m.reason = "Falha de rede após o envio: confirme pelo status da Meta antes de reenviar."; }
+    else { if(s.settings.mode==="real"){s.settings.globalPause=true; s.spentDay+=m.cost; s.spentMonth+=m.cost;} m.status = "incerta"; m.reason = "Falha de rede após o envio: confirme pelo status da Meta antes de reenviar."; }
   }
 }
 export function statusUpdate(s: State, eventId: string, wamid: string, status: "entregue" | "lida" | "falha", now: number) {
@@ -244,7 +248,7 @@ export function reconcile(s: State, msgId: string, delivered: boolean) {
 /** After a restart, anything caught mid-send is uncertain: never resend it blindly. */
 export function recover(raw: string): State {
   const s = JSON.parse(raw) as State; s.locks = [];
-  for (const m of s.outbox) if (m.status === "enviando") { m.status = "incerta"; m.reason = "O servidor reiniciou durante o envio. Confirme o status antes de repetir."; }
+  for (const m of s.outbox) if (m.status === "enviando") { if(s.settings.mode==="real")s.settings.globalPause=true; m.status = "incerta"; m.reason = "O servidor reiniciou durante o envio. Confirme o status antes de repetir."; }
   return s;
 }
 
@@ -262,7 +266,7 @@ export function giveBack(s: State, convId: string, who: string, now: number) {
 export function staffReply(s: State, convId: string, who: string, text: string, now: number) {
   const c = s.convs.find(x => x.id === convId); if (!c) return;
   if (c.mode !== "humano") takeOver(s, convId, who, now);
-  queue(s, c, text, "resposta", now); c.messages.push({ from: "atendente", text: `${who}: ${text}`, at: now });
+  queue(s, c, text, "resposta", now).staff = who;
   s.outbox[s.outbox.length - 1]!.status = "fila";
 }
 export function confirmPayment(s: State, convId: string, who: string, role: Role, now: number) {
@@ -275,7 +279,7 @@ export function can(role: Role, action: "preços" | "modelos" | "ativação" | "
 // ---------- Inbound + agent ----------
 export function inbound(s: State, e: Inbound, now: number, opts: { deferCommit?: boolean } = {}) {
   if (s.seenEvents.includes(e.id)) return { duplicate: true as const };
-  s.seenEvents.push(e.id); if (s.seenEvents.length > 5000) s.seenEvents.shift();
+  s.seenEvents.push(e.id); 
   const line = s.lines.find(l => l.phoneNumberId === e.phoneNumberId);
   if (!line) { alert(s, `Mensagem recebida para um identificador não cadastrado (${e.phoneNumberId}).`); return { duplicate: false as const }; }
   line.lastEvent = spTime(e.at); line.receiveVerified = true;
@@ -287,11 +291,15 @@ export function inbound(s: State, e: Inbound, now: number, opts: { deferCommit?:
     c.messages.push({ from: "atendente", text: "(pelo celular) " + e.text, at: e.at });
     if (c.mode === "agente") takeOver(s, c.id, line.owner, now); return { duplicate: false as const, conv: c };
   }
-  c.messages.push({ from: "cliente", text: e.text.slice(0, 2000), at: e.at }); c.lastInbound = e.at;
+  c.messages.push({ from: "cliente", text: e.text.slice(0, 2000), at: e.at }); c.lastInbound = Math.max(c.lastInbound ?? 0, e.at);
+  if (/\b(pare|parar|descadastr\w*|remova meu contato|remova meu numero|nao quero (mais )?receber|sair da lista)\b/.test(norm(e.text))) {
+    optOut(s, lead, now); delete c.draft; return { duplicate: false as const, conv: c };
+  }
+  if (lead.optOut) return { duplicate: false as const, conv: c };
   if (c.mode === "humano") { c.nextAction = `Nova mensagem aguardando ${c.assignee}.`; return { duplicate: false as const, conv: c }; }
   if (s.locks.includes(c.id)) return { duplicate: false as const, conv: c };
   s.locks.push(c.id);
-  const draft = prepare(s, c, lead, e.text, now);
+  const draft = prepare(s, c, lead, e.classified || e.text, now);
   if (!opts.deferCommit) commit(s, c.id, draft, now);
   return { duplicate: false as const, conv: c, draft };
 }
@@ -316,13 +324,15 @@ export function validateOffer(s: State, serviceId: string, price: number) {
 }
 function propose(s: State, c: Conversation, price: number, conditions: string) {
   const sv = s.services.find(x => x.id === "site")!;
-  if (!validateOffer(s, "site", price).ok) return undefined;
+  if (!validateOffer(s, "site", price).ok || !sv.deliverables || !sv.deadline || !sv.recurring || !conditions) {
+    handoff(c, "A responsável precisa confirmar as condições e o escopo."); return undefined;
+  }
   c.proposals.forEach(p => { if (p.status === "enviada") p.status = "substituída"; });
   const p: Proposal = { version: c.proposals.length + 1, service: sv.name, deliverables: sv.deliverables, price, recurring: sv.recurring, conditions, deadline: sv.deadline, status: "enviada" };
   c.proposals.push(p); c.nextAction = `Proposta v${p.version} enviada; aguardar aceite.`; return proposalText(p);
 }
 function prepare(s: State, c: Conversation, lead: Lead, raw: string, now: number) {
-  const t = norm(raw), site = s.services.find(x => x.id === "site")!;
+  const t = norm(raw.trim()), site = s.services.find(x => x.id === "site")!;
   let reply = "";
   const money = /(?:r\$\s*|por\s+|em\s+)(\d{2,5})/.exec(t), offered = money ? Number(money[1]) : NaN;
   if (/\b(pare|parar|para de mandar|remov\w* (o )?meu (contato|numero)|descadastr\w*|nao quero (mais )?receber|sair da lista)\b/.test(t)) {
@@ -338,18 +348,20 @@ function prepare(s: State, c: Conversation, lead: Lead, raw: string, now: number
     s.tasks.push({ id: id(s, "task"), convId: c.id, dueAt: due, timezone: TZ, subject, status: "agendada" });
     c.agreement = `Retorno em ${spTime(due)} (horário de Brasília) sobre ${subject}.`; c.nextAction = c.agreement;
     reply = `Combinado! Retorno amanhã às ${hour}h (horário de Brasília) para falarmos sobre ${subject}.`;
-  } else if (/\b(aceito|fechado|fechou|pode fazer|vamos fechar|topo|de acordo)\b/.test(t) && !(offered < (c.proposals.at(-1)?.price ?? site.price ?? 0))) {
+  } else if ((/aplicativo|automacao|\bapp\b|agenda integrada/.test(norm(lead.service) + " " + t))) {
+    handoff(c, "Confirmar escopo e orçamento com a equipe."); return undefined;
+  } else if (/^(aceito|fechado|fechou|pode fazer|vamos fechar|topo|de acordo)[.! ]*$/.test(t) && !(offered < (c.proposals.at(-1)?.price ?? site.price ?? 0))) {
     const p = c.proposals.find(x => x.status === "enviada");
-    if (p) { p.status = "aceita"; c.acceptedVersion = p.version; c.agreement = `Aceite comercial da proposta v${p.version} (${brl(p.price)}).`; c.nextAction = "Coletar briefing; pagamento pendente de conferência.";
+    if (p && c.messages.some(m => m.from === "agente" && m.text.startsWith("Resumo da proposta v" + p.version + ":"))) { p.status = "aceita"; c.acceptedVersion = p.version; c.agreement = `Aceite comercial da proposta v${p.version} (${brl(p.price)}).`; c.nextAction = "Coletar briefing; pagamento pendente de conferência.";
       reply = `Ótimo, aceite registrado na proposta v${p.version}. Para o briefing: quais serviços e fotos você quer mostrar no site?` + (s.settings.paymentLink ? ` Pagamento: ${s.settings.paymentLink}` : "");
-    } else reply = propose(s, c, c.rounds ? (c.proposals.at(-1)?.price ?? site.price!) : site.price!, "à vista ou 2x sem juros") ?? "";
+    } else reply = propose(s, c, c.rounds ? (c.proposals.at(-1)?.price ?? site.price!) : site.price!, site.conditions.join(" / ")) ?? "";
   } else if (Number.isFinite(offered) && /(fecho|faz|consegue|pago|desconto|por)/.test(t)) {
     c.objections.push("preço"); c.rounds++;
-    if (offered >= site.price!) reply = propose(s, c, site.price!, "à vista ou 2x sem juros") ?? "";
-    else if (offered >= site.floor! && validateOffer(s, "site", offered).ok) reply = propose(s, c, offered, "à vista no Pix") ?? "";
+    if (offered >= site.price!) reply = propose(s, c, site.price!, site.conditions.join(" / ")) ?? "";
+    else if (offered >= site.floor! && validateOffer(s, "site", offered).ok) reply = propose(s, c, offered, site.conditions.join(" / ")) ?? "";
     else if (c.rounds === 1) { const cond = site.conditions[0] ?? ""; const price = Number(/(\d{3,5})/.exec(cond)?.[1] ?? site.price);
-      reply = `Por ${brl(offered)} eu não consigo. O que posso oferecer é ${cond}, ou ${site.conditions[1] ?? brl(site.price!)}. O que pesa mais para você: o valor total ou a forma de pagamento?`;
-      c.agreement = `Condição oferecida: ${cond}.`; void price;
+      reply = `O pacote padrão fica em ${brl(site.price!)}. O que pesa mais para você: o valor total ou a forma de pagamento?`;
+      c.agreement = `Valor de referência: ${brl(site.price!)}.`; void price;
     } else { handoff(c, `Cliente insiste em ${brl(offered)}, fora das condições autorizadas. Falta decisão da responsável.`); reply = "Vou levar sua proposta para a responsável e ela te responde por aqui."; }
   } else if (/(direto no site|agenda integrada|escolher o horario|agendamento online)/.test(t)) {
     handoff(c, "Cliente quer agenda integrada ao site: escopo sem preço cadastrado. Confirmar valor.");
@@ -362,14 +374,14 @@ function prepare(s: State, c: Conversation, lead: Lead, raw: string, now: number
       ? `O site padrão fica em ${brl(site.price!)}. Você quer que o cliente marque pelo seu WhatsApp ou precisa escolher o horário direto no site?`
       : `O site padrão fica em ${brl(site.price!)}. Você já tem as fotos e textos do negócio ou precisa de ajuda com o conteúdo?`;
     c.nextAction = "Esclarecer escopo e enviar proposta.";
-  } else if (/(prazo|demora|quando fica)/.test(t)) {
+  } else if (/(prazo|demora|quando fica)/.test(t) && site.deadline) {
     c.objections.push("prazo"); reply = `O prazo do site padrão é ${site.deadline}. Quer que eu te mande o resumo da proposta?`;
   } else if (/(exemplo|portf|trabalho|\bsim\b|pode mostrar|quero ver)/.test(t)) {
     const ex = s.portfolio.find(p => norm(p.segment) === norm(lead.segment)) ?? s.portfolio[0];
     if (ex) reply = `Este é um trabalho real nosso: ${ex.title} — ${ex.url}. Quer um site nessa linha para o seu negócio?`;
     else { handoff(c, "Cliente pediu exemplo e não há portfólio cadastrado."); reply = "Vou pedir para a equipe te enviar um exemplo real."; }
   } else if (/(whatsapp|pelo zap)/.test(t)) {
-    reply = propose(s, c, site.price!, "à vista ou 2x sem juros") ?? "";
+    reply = propose(s, c, site.price!, site.conditions.join(" / ")) ?? "";
   } else if (/(confia|golpe|seguro|garantia)/.test(t)) {
     c.objections.push("confiança"); handoff(c, "Cliente tem dúvidas de confiança; precisa de contato humano."); reply = "Entendo. Vou pedir para a responsável falar com você e mostrar nossos trabalhos.";
   } else {
@@ -396,7 +408,7 @@ export function optOut(s: State, lead: Lead, now: number) {
 // ---------- Results ----------
 export function funnel(s: State, filter: (l: Lead) => boolean = () => true) {
   const leads = s.leads.filter(filter), ids = new Set(leads.map(l => l.id)), convs = s.convs.filter(c => ids.has(c.leadId));
-  const sent = new Set(s.outbox.filter(m => ids.has(m.leadId) && ["aceita pela API", "entregue", "lida"].includes(m.status)).map(m => m.leadId));
+  const sent = new Set(s.outbox.filter(m => ids.has(m.leadId) && ["entregue", "lida"].includes(m.status)).map(m => m.leadId));
   return { encontrados: leads.length, podiamReceber: leads.filter(l => l.consent && !l.optOut).length, receberam: sent.size,
     responderam: convs.filter(c => c.messages.some(m => m.from === "cliente")).length, proposta: convs.filter(c => c.proposals.length).length,
     aceitaram: convs.filter(c => c.acceptedVersion !== undefined).length, pagaram: convs.filter(c => c.payment === "confirmado").length };
